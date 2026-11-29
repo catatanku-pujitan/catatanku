@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.0', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.3', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -330,8 +330,9 @@ async function bacaSatu(w, id) {
   const [b, f, x] = await Promise.all([D.ambil('baca', id), D.ambil('foto', id), D.ambil('teks', id)]);
   if (!x || x.status !== 'antre') return;
   let ocr = '', status = 'gagal';
-  if (b && f && !f.dihapus) { try { const r = await w.recognize(b.blob); ocr = (r.data.text || '').replace(/\s+\n/g, '\n').trim(); status = 'ok';
-      const kata = (r.data.words || []).filter(k => k.text.trim()).map(k => [k.text, k.bbox.x0, k.bbox.y0, k.bbox.x1, k.bbox.y1]); await D.ubah('baca', id, v => { v.kata = kata; }); } catch (e) { console.error(e); } }
+  if (b && f && !f.dihapus) { try { const r = await w.recognize(b.blob, {}, { text: true, blocks: true }); ocr = (r.data.text || '').replace(/\s+\n/g, '\n').trim(); status = 'ok';
+      const semuaKata = r.data.words?.length ? r.data.words : (r.data.blocks || []).flatMap(bl => (bl.paragraphs || []).flatMap(pa => (pa.lines || []).flatMap(li => li.words || [])));
+      const kata = semuaKata.filter(k => k.text.trim()).map(k => [k.text, k.bbox.x0, k.bbox.y0, k.bbox.x1, k.bbox.y1]); await D.ubah('baca', id, v => { v.kata = kata; }); } catch (e) { console.error(e); } }
   const y = await D.ubah('teks', id, v => { v.ocr = ocr; v.status = status; }); if (!y) return;
   if (S.layar === 'acara' && S.param.id === y.acara) tandaiThumb(id, status);
 }
@@ -491,11 +492,16 @@ L.jadwal = async () => { const g = S.gen;
 };
 function keKalender(j, btn) {
   const mulai = new Date(j.waktu), akhir = new Date(mulai.getTime() + 36e5);
-  if (/Android/i.test(navigator.userAgent)) {
-    // Android: buka aplikasi kalender bawaan HP (muncul pilihan bila lebih dari satu)
-    const e = encodeURIComponent;
-    location.href = `intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.item/event;S.title=${e(j.judul + (j.siapa ? ' - ' + j.siapa : ''))};S.description=${e(j.catatan || '')};l.beginTime=${mulai.getTime()};l.endTime=${akhir.getTime()};end`;
-    kartu('Membuka kalender HP… tekan Simpan di sana', 'ok'); return;
+  if (/Android/i.test(navigator.userAgent) && !btn?.dataset.ics) {
+    // Browser Android tidak boleh membuka aplikasi kalender bawaan secara langsung, jadi beri 2 pilihan
+    const p2 = n => String(n).padStart(2, '0'), f = d => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(d.getHours())}${p2(d.getMinutes())}00`;
+    const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(j.judul + (j.siapa ? ' - ' + j.siapa : '')) + '&dates=' + f(mulai) + '/' + f(akhir) + '&details=' + encodeURIComponent(j.catatan || '') + '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta');
+    lembar(`<h2>Simpan ke kalender</h2><div class="redup kecil">Pilih kalender yang dipakai di HP ini. Setelah terbuka, tekan <b>Simpan</b> di sana.</div>
+      <a class="opsi" href="${esc(url)}" target="_blank" rel="noopener" id="kGoogle" style="text-decoration:none;color:inherit">${ik('jadwal')}<span><span class="tebal" style="display:block">Google Kalender</span><span class="kecil redup">Ada di hampir semua HP Android</span></span></a>
+      <button class="opsi" id="kLain">${ik('unduh')}<span><span class="tebal" style="display:block">Kalender lain (Samsung, dll.)</span><span class="kecil redup">Unduh file jadwal, lalu buka file itu</span></span></button>`);
+    $('#kGoogle').onclick = () => setTimeout(tutupLapis, 300);
+    $('#kLain').onclick = () => { tutupLapis(); keKalender(j, { dataset: { ics: 1 } }); };
+    return;
   }
   const z = d => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', tx = s => String(s || '').replace(/[\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Catatanku//ID', 'BEGIN:VEVENT', `UID:${j.id}@catatanku`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(mulai)}`, `DTEND:${z(akhir)}`,

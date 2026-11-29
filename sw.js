@@ -1,5 +1,5 @@
 // Penyimpan tampilan supaya bisa dibuka tanpa internet. Naikkan VERSI setiap file tampilan berubah.
-const VERSI = 'catatanku-v3';
+const VERSI = 'catatanku-v4';
 const LUAR = 'catatanku-luar-v1'; // pembaca teks foto & huruf (diunduh sekali)
 const FILE = ['./', './index.html', './stylesheet.css', './javascript.js', './manifest.webmanifest',
   './img/ikon-32.png', './img/ikon-180.png', './img/ikon-192.png', './img/ikon-512.png', './img/ikon-maskable-512.png',
@@ -12,9 +12,12 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   const luar = /cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(u.host);
-  if (u.origin !== location.origin && !luar) return;
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => {
-    if (res.ok && (luar || u.origin === location.origin)) { const c = res.clone(); caches.open(luar ? LUAR : VERSI).then(x => x.put(e.request, c)); }
-    return res;
-  }).catch(() => e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error())));
+  if (luar) { // file luar: ambil dari simpanan dulu (tidak pernah berubah)
+    e.respondWith(caches.match(e.request).then(r => r || fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(LUAR).then(x => x.put(e.request, c)); } return res; })));
+    return;
+  }
+  if (u.origin !== location.origin) return;
+  // file aplikasi: utamakan versi terbaru dari internet, pakai simpanan bila offline
+  e.respondWith(fetch(e.request).then(res => { if (res.ok) { const c = res.clone(); caches.open(VERSI).then(x => x.put(e.request, c)); } return res; })
+    .catch(() => caches.match(e.request).then(r => r || (e.request.mode === 'navigate' ? caches.match('./index.html') : Response.error()))));
 });
