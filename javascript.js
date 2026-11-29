@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.8', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.9', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -231,7 +231,9 @@ function opsiAcara(a) {
 }
 
 /* --- foto besar + catatan per foto --- */
-async function bukaFoto(id, urutan, q = '') {
+async function bukaFoto(id, urutan, q = '', dariCari = false) {
+  // dibuka dari hasil cari: setelah ditutup tetap di hasil cari yang sama
+  const selesai = () => { tutupLapis(); if (dariCari) { const v = $('#qB')?.value; if (v) cariJalan(v, $('#hasilB')); } else L.acara(); };
   const [f, b, t] = await Promise.all([D.ambil('foto', id), D.ambil('baca', id), D.ambil('teks', id)]);
   if (!f) return; const i = urutan.indexOf(id);
   const url = b?.blob ? urlDari(b.blob) : (f.mini ? urlDari(f.mini) : '');
@@ -241,6 +243,7 @@ async function bukaFoto(id, urutan, q = '') {
   <div style="overflow:hidden;border-radius:12px;margin-top:12px"><div id="bingkai" style="position:relative;transition:transform .35s;transform-origin:0 0"><img src="${url}" alt="Foto slide" id="fotoBesar" style="margin:0;min-height:200px"></div></div>
   <div class="kecil" style="color:#CFC6E0;text-align:center;margin-top:8px">Cubit dengan dua jari untuk memperbesar</div>
   <div class="baris" style="justify-content:center;margin-top:8px">${i > 0 ? `<button class="btn polos" id="fSeb" style="background:transparent;color:#fff;border-color:#4A3E5A">${ik('kembali')}Sebelumnya</button>` : ''}${i < urutan.length - 1 ? `<button class="btn polos" id="fBer" style="background:transparent;color:#fff;border-color:#4A3E5A">Berikutnya${ik('kembali', 'style="transform:scaleX(-1)"')}</button>` : ''}</div>
+  ${dariCari ? `<button class="btn polos lebar" id="keAcara" style="margin-top:12px;background:transparent;color:#fff;border-color:#4A3E5A">Buka catatan lengkapnya</button>` : ''}
   <div class="panel"><label class="f" for="ketF">Catatan untuk foto ini</label><textarea class="f" id="ketF" rows="3" maxlength="${CONFIG.MAKS_FOTO_KET}" placeholder="Tulis catatanmu di sini…">${esc(t?.ket)}</textarea><div class="hitung" hidden></div><div class="kecil redup" id="stKet" style="min-height:1.2em"></div>
   <button class="btn lebar" id="sKet" style="margin-top:10px">Simpan catatan</button>
   ${t?.status === 'ok' && t.ocr ? `<details style="margin-top:12px"><summary class="kecil tebal" style="color:var(--ungu-tua);min-height:44px;display:flex;align-items:center">Lihat teks yang terbaca dari foto</summary><div class="kecil" style="white-space:pre-wrap">${esc(t.ocr)}</div></details>` : ''}</div></div>`;
@@ -249,19 +252,20 @@ async function bukaFoto(id, urutan, q = '') {
   let tunda, simpanKe = Promise.resolve();
   const simpanKet = () => { const v = $('#ketF')?.value; return simpanKe = simpanKe.then(() => v === undefined ? null : D.ubah('teks', id, x => { x.ket = v; }, { id, acara: f.acara, ocr: '', status: 'antre' })); };
   $('#ketF').addEventListener('input', () => { $('#stKet').textContent = 'Menyimpan…'; clearTimeout(tunda); tunda = setTimeout(() => simpanKet().then(() => { const e = $('#stKet'); if (e) e.textContent = 'Tersimpan otomatis'; }).catch(() => { const e = $('#stKet'); if (e) e.textContent = 'Gagal menyimpan. Tekan Simpan catatan.'; }), 600); });
-  const tutup = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); tutupLapis(); L.acara(); };
+  const tutup = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); selesai(); };
   $('#tF').onclick = tutup;
-  $('#fSeb') && ($('#fSeb').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i - 1], urutan, q); }); $('#fBer') && ($('#fBer').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i + 1], urutan, q); });
-  $('#sKet').onclick = async e => { clearTimeout(tunda); await aksi(e.currentTarget, 'Menyimpan catatan…', 'Catatan tersimpan', simpanKet); tutupLapis(); L.acara(); };
+  $('#keAcara') && ($('#keAcara').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); ke('acara', { id: f.acara }); });
+  $('#fSeb') && ($('#fSeb').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i - 1], urutan, q, dariCari); }); $('#fBer') && ($('#fBer').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i + 1], urutan, q, dariCari); });
+  $('#sKet').onclick = async e => { clearTimeout(tunda); await aksi(e.currentTarget, 'Menyimpan catatan…', 'Catatan tersimpan', simpanKet); selesai(); };
   $('#opF').onclick = async () => {
     const ac = (await ambilAcara()).filter(x => x.id !== f.acara);
     lembar(`<h2>Pilihan foto</h2><button class="opsi" id="oPin">${ik('pindah')}<span class="tebal">Pindah ke catatan lain</span></button><button class="opsi merah" id="oHf">${ik('sampah')}<span class="tebal">Hapus foto ini</span></button>`);
     $('#oPin').onclick = () => { if (!ac.length) return kartu('Belum ada catatan lain.', 'gagal');
       lembar(`<h2>Pindah ke…</h2>${ac.slice(0, 30).map(x => `<button class="opsi" data-pin="${x.id}"><span class="isi"><span class="tebal" style="display:block">${esc(x.judul)}</span><span class="kecil redup">${fTgl(x.tgl)}</span></span></button>`).join('')}`);
-      $$('[data-pin]').forEach(b => b.onclick = async () => { await aksi(null, 'Memindahkan foto…', 'Foto dipindah', () => pindahFoto(f, b.dataset.pin)); tutupLapis(); L.acara(); });
+      $$('[data-pin]').forEach(b => b.onclick = async () => { await aksi(null, 'Memindahkan foto…', 'Foto dipindah', () => pindahFoto(f, b.dataset.pin)); selesai(); });
     };
     $('#oHf').onclick = async () => { if (!await tanya('Hapus foto ini?', 'Foto masuk Tempat Sampah selama 30 hari.', 'Ya, hapus', true)) return;
-      await aksi(null, 'Menghapus foto…', 'Foto masuk Tempat Sampah', async () => { f.dihapus = Date.now(); const a = await D.ambil('acara', f.acara); a.jmlFoto = Math.max(0, (a.jmlFoto || 1) - 1); if (a.sampul === f.id) a.sampul = ''; await D.tulis([['foto', f], ['acara', a]]); hapusCache('acara'); }); tutupLapis(); L.acara(); };
+      await aksi(null, 'Menghapus foto…', 'Foto masuk Tempat Sampah', async () => { f.dihapus = Date.now(); const a = await D.ambil('acara', f.acara); a.jmlFoto = Math.max(0, (a.jmlFoto || 1) - 1); if (a.sampul === f.id) a.sampul = ''; await D.tulis([['foto', f], ['acara', a]]); hapusCache('acara'); }); selesai(); };
   };
 }
 // tandai kata yang dicari di atas foto (kotak kuning) dan beri petunjuk
@@ -452,7 +456,7 @@ async function cariJalan(v, el) {
   ${rTg.length ? `<div class="label">Tugas</div>${rTg.map(t => `<button class="acara" data-ke="tugas"><span class="tebal">${potong(t.judul, q)}</span><span class="kecil redup">${t.selesai ? 'Selesai' : 'Belum selesai'}</span></button>`).join('')}` : ''}
   ${rJd.length ? `<div class="label">Jadwal</div>${rJd.map(j => `<button class="acara" data-ke="jadwal"><span class="tebal">${potong(j.judul, q)}</span><span class="kecil redup">${fTgl(j.waktu)} ${fJam(j.waktu)}${j.siapa ? ' · ' + esc(j.siapa) : ''}</span></button>`).join('')}` : ''}`;
   isiMini(el);
-  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { await ke('acara', { id: b.dataset.ac }); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), v.trim()); });
+  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), v.trim(), true); });
 }
 
 /* --- tugas --- */

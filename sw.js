@@ -1,5 +1,5 @@
 // Penyimpan tampilan supaya bisa dibuka tanpa internet. Naikkan VERSI setiap file tampilan berubah.
-const VERSI = 'catatanku-v9';
+const VERSI = 'catatanku-v10';
 const LUAR = 'catatanku-luar-v1'; // pembaca teks foto & huruf (diunduh sekali)
 const FILE = ['./', './index.html', './stylesheet.css', './javascript.js', './manifest.webmanifest',
   './img/ikon-32.png', './img/ikon-180.png', './img/ikon-192.png', './img/ikon-512.png', './img/ikon-maskable-512.png',
