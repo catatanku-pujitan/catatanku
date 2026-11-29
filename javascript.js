@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.10', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.11', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -107,7 +107,7 @@ async function ke(layar, param = {}, simpanRiwayat = true) {
   $('#fab').hidden = !['beranda', 'catatan'].includes(layar);
   await gambarNav(); await (L[layar] || L.beranda)(); window.scrollTo(0, 0);
 }
-window.addEventListener('popstate', e => { if ($('#ketF')) { $('#tF').click(); history.pushState(e.state, ''); return; } if ($('#lapis').innerHTML) { tutupLapis(); history.pushState(e.state, ''); return; } ke(e.state?.layar || 'beranda', e.state?.param || {}, false); });
+window.addEventListener('popstate', e => { if ($('#zIsi')) { $('#zIsi').closest('.penuh').remove(); history.pushState(e.state, ''); return; } if ($('#ketF')) { $('#tF').click(); history.pushState(e.state, ''); return; } if ($('#lapis').innerHTML) { tutupLapis(); history.pushState(e.state, ''); return; } ke(e.state?.layar || 'beranda', e.state?.param || {}, false); });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-ke]'); if (b) { e.preventDefault(); ke(b.dataset.ke, b.dataset.id ? { id: b.dataset.id } : {}); }
 });
@@ -251,13 +251,22 @@ async function bukaFoto(id, urutan, q = '', dariCari = false) {
   <div class="baris antara"><span class="tebal">Foto ${i + 1} dari ${urutan.length}</span><span class="baris"><button class="titik" style="color:#fff" aria-label="Pilihan foto" id="opF">${TITIK}</button><button class="ikonbtn" style="background:rgba(255,255,255,.12);border:0;color:#fff" aria-label="Tutup" id="tF">${ik('tutup')}</button></span></div>
   ${q ? `<div id="petunjuk" class="info" style="margin-top:12px;background:#FFE08A;color:#2A1E3B"></div>` : ''}
   <div style="overflow:hidden;border-radius:12px;margin-top:12px"><div id="bingkai" style="position:relative;transition:transform .35s;transform-origin:0 0"><img src="${url}" alt="Foto slide" id="fotoBesar" style="margin:0;min-height:200px"></div></div>
-  <div class="kecil" style="color:#CFC6E0;text-align:center;margin-top:8px">Cubit dengan dua jari untuk memperbesar</div>
+  <div class="kecil" style="color:#CFC6E0;text-align:center;margin-top:8px">Ketuk foto untuk melihat lebih besar</div>
   <div class="baris" style="justify-content:center;margin-top:8px">${i > 0 ? `<button class="btn polos" id="fSeb" style="background:transparent;color:#fff;border-color:#4A3E5A">${ik('kembali')}Sebelumnya</button>` : ''}${i < urutan.length - 1 ? `<button class="btn polos" id="fBer" style="background:transparent;color:#fff;border-color:#4A3E5A">Berikutnya${ik('kembali', 'style="transform:scaleX(-1)"')}</button>` : ''}</div>
   ${dariCari ? `<button class="btn polos lebar" id="keAcara" style="margin-top:12px;background:transparent;color:#fff;border-color:#4A3E5A">Buka catatan lengkapnya</button>` : ''}
   <div class="panel"><label class="f" for="ketF">Catatan untuk foto ini</label><textarea class="f" id="ketF" rows="3" maxlength="${CONFIG.MAKS_FOTO_KET}" placeholder="Tulis catatanmu di sini…">${esc(t?.ket)}</textarea><div class="hitung" hidden></div><div class="kecil redup" id="stKet" style="min-height:1.2em"></div>
   <button class="btn lebar" id="sKet" style="margin-top:10px">Simpan catatan</button>
   ${t?.status === 'ok' && t.ocr ? `<details style="margin-top:12px"><summary class="kecil tebal" style="color:var(--ungu-tua);min-height:44px;display:flex;align-items:center">Lihat teks yang terbaca dari foto</summary><div class="kecil" style="white-space:pre-wrap">${esc(t.ocr)}</div></details>` : ''}</div></div>`;
-  const imB = $('#fotoBesar'); imB.onerror = () => { if (f.mini && !imB.dataset.cadangan) { imB.dataset.cadangan = 1; imB.src = urlDari(f.mini); } };
+  const imB = $('#fotoBesar');
+  $('#bingkai').onclick = () => {
+    let z = 1; const el = document.createElement('div'); el.className = 'penuh'; el.style.cssText = 'z-index:50;padding:0';
+    el.innerHTML = `<div class="baris" style="padding:12px 14px;gap:8px;position:sticky;top:0;left:0;z-index:2;background:#17111F"><button class="btn polos" id="zKecil" style="background:transparent;color:#fff;border-color:#4A3E5A;min-width:64px">−</button><button class="btn polos" id="zBesar" style="background:transparent;color:#fff;border-color:#4A3E5A;min-width:64px">+</button><span class="isi kecil" style="color:#CFC6E0">Geser foto dengan jari</span><button class="ikonbtn" id="zTutup" aria-label="Tutup" style="background:rgba(255,255,255,.12);border:0;color:#fff">${ik('tutup')}</button></div>
+      <div id="zWadah" style="overflow:auto;flex:1"><div id="zIsi" style="position:relative;width:100%">${$('#bingkai').innerHTML}</div></div>`;
+    document.body.append(el); const isi = $('#zIsi', el); isi.querySelector('img').removeAttribute('id');
+    const atur = () => { isi.style.width = z * 100 + '%'; $('#zKecil', el).disabled = z <= 1; $('#zBesar', el).disabled = z >= 4; };
+    $('#zBesar', el).onclick = () => { z = Math.min(4, z + 1); atur(); }; $('#zKecil', el).onclick = () => { z = Math.max(1, z - 1); atur(); };
+    $('#zTutup', el).onclick = () => el.remove(); atur();
+  }; imB.onerror = () => { if (f.mini && !imB.dataset.cadangan) { imB.dataset.cadangan = 1; imB.src = urlDari(f.mini); } };
   rapikanKetik($('#lapis')); if (q) tandaiKata(q, b?.kata || [], t);
   let tunda, simpanKe = Promise.resolve();
   const simpanKet = () => { const v = $('#ketF')?.value; return simpanKe = simpanKe.then(() => v === undefined ? null : D.ubah('teks', id, x => { x.ket = v; }, { id, acara: f.acara, ocr: '', status: 'antre' })); };
@@ -304,16 +313,18 @@ function tandaiKata(q, kata, t) {
       d.style.cssText = `position:absolute;left:${x0 / W * 100 - .4}%;top:${y0 / H * 100 - .3}%;width:${(x1 - x0) / W * 100 + .8}%;height:${(y1 - y0) / H * 100 + .6}%;background:rgba(${warna.join(',')},${terang ? .45 : .55});mix-blend-mode:${terang ? 'multiply' : 'normal'};border-radius:3px;pointer-events:none`;
       $('#bingkai').append(d); });
     if (cocok.length && pt && !$('#zoomK')) { pt.insertAdjacentHTML('beforeend', ' <button class="btn" id="zoomK" style="min-height:44px;margin-top:8px;width:100%">Perbesar bagian yang ditandai</button>');
-      let besar = false; $('#zoomK').onclick = () => { besar = !besar; const [, x0, y0, x1, y1] = cocok[0], z = 2.5, bx = $('#bingkai'), w = bx.offsetWidth, h = bx.offsetHeight;
-        const cx = (x0 + x1) / 2 / W * w, cy = (y0 + y1) / 2 / H * h, tx = Math.min(0, Math.max(w - w * z, w / 2 - cx * z)), ty = Math.min(0, Math.max(h - h * z, h / 2 - cy * z));
-        bx.style.transform = besar ? `translate(${tx}px,${ty}px) scale(${z})` : ''; $('#zoomK').textContent = besar ? 'Kembali ke ukuran biasa' : 'Perbesar bagian yang ditandai'; }; }
+      let ke_ = -1; $('#zoomK').onclick = () => { ke_ = ke_ + 1 >= cocok.length ? -1 : ke_ + 1; const bx = $('#bingkai');
+        if (ke_ < 0) { bx.style.transform = ''; $('#zoomK').textContent = 'Perbesar bagian yang ditandai'; return; }
+        const [, x0, y0, x1, y1] = cocok[ke_], z = 2.5, w = bx.offsetWidth, h = bx.offsetHeight, cx = (x0 + x1) / 2 / W * w, cy = (y0 + y1) / 2 / H * h;
+        const tx = Math.min(0, Math.max(w - w * z, w / 2 - cx * z)), ty = Math.min(0, Math.max(h - h * z, h / 2 - cy * z));
+        bx.style.transform = `translate(${tx}px,${ty}px) scale(${z})`; $('#zoomK').textContent = cocok.length > 1 ? (ke_ + 1 < cocok.length ? `Tempat berikutnya (${ke_ + 1} dari ${cocok.length})` : `Kembali ke ukuran biasa (${ke_ + 1} dari ${cocok.length})`) : 'Kembali ke ukuran biasa'; }; }
   };
   if (im.complete) pasang(); else im.onload = pasang;
   if (!pt) return;
   pt.innerHTML = cocok.length ? `Kata “<b>${esc(q)}</b>” diberi <b>stabilo</b> di foto (${cocok.length} tempat).` + (diKet ? ' Juga ada di catatan foto di bawah.' : '')
     : diKet ? `Kata “<b>${esc(q)}</b>” ada di <b>catatan foto</b> di bawah.` : adaAwal(t?.ocr, kunci) ? `Kata “<b>${esc(q)}</b>” ada di teks foto ini. Buka “Lihat teks yang terbaca” di bawah.` : `Cari kata “<b>${esc(q)}</b>” di foto ini.`;
   if (diKet) $('#ketF').style.boxShadow = '0 0 0 4px #FFD43B';
-  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; 
+  if (adaAwal(t?.ocr, kunci)) { const d = $('.penuh details'); if (d) { d.open = true; 
     const baris = t.ocr.split('\n').filter(l => reAwal(kunci).test(l)).filter((l, i, a) => a.indexOf(l) === i).slice(0, 6);
     $('div', d).innerHTML = `<div class="tebal" style="margin:4px 0">Bagian yang cocok:</div>${baris.map(l => `<div style="padding:6px 0;border-bottom:1px solid var(--garis)">${tandaiHtml(l, kunci)}</div>`).join('')}<details style="margin-top:8px"><summary class="kecil redup" style="min-height:44px;display:flex;align-items:center">Lihat semua teks</summary><div style="white-space:pre-wrap">${esc(t.ocr)}</div></details>`; } }
 }
