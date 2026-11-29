@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.4', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.6', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -97,8 +97,9 @@ const MENU = [['beranda', 'Beranda', 'rumah'], ['catatan', 'Catatan', 'catat'], 
 async function gambarNav() {
   const tg = await ambilTugas(), hari = tgl();
   const n = tg.filter(t => !t.selesai && t.batas && t.batas <= hari).length; // lencana: lewat batas + batas hari ini
+  const nj = (await ambilJadwal()).filter(j => j.waktu.slice(0, 10) === hari && new Date(j.waktu) > new Date()).length; // jadwal hari ini yang belum lewat
   const utama = { acara: 'catatan', foto: 'catatan', baru: 'catatan', sampah: 'atur' }[S.layar] || S.layar;
-  $('#nav').innerHTML = MENU.map(([k, t, i]) => `<button data-ke="${k}" ${utama === k ? 'aria-current="page"' : ''}><span class="ik">${ik(i)}</span>${t}${k === 'tugas' && n ? `<span class="lencana" aria-label="${n} tugas perlu perhatian">${n}</span>` : ''}</button>`).join('');
+  $('#nav').innerHTML = MENU.map(([k, t, i]) => `<button data-ke="${k}" ${utama === k ? 'aria-current="page"' : ''}><span class="ik">${ik(i)}</span>${t}${k === 'tugas' && n ? `<span class="lencana" aria-label="${n} tugas perlu perhatian">${n}</span>` : ''}${k === 'jadwal' && nj ? `<span class="lencana" aria-label="${nj} jadwal hari ini">${nj}</span>` : ''}</button>`).join('');
 }
 async function ke(layar, param = {}, simpanRiwayat = true) {
   tutupLapis(); bersihkanUrl(); S.gen = (S.gen || 0) + 1; S.layar = layar; S.param = param;
@@ -143,21 +144,24 @@ window.visualViewport?.addEventListener('resize', () => { const a = document.act
 /* ---------- layar ---------- */
 const L = {};
 const kosong = (gb, teks) => `<div class="kosong"><img src="./img/kosong-${gb}.webp" alt="" loading="lazy">${esc(teks)}</div>`;
+function sisaWaktu(w) { const m = Math.round((new Date(w) - new Date()) / 60000);
+  return m <= 0 ? 'Sudah lewat' : m <= 60 ? `Sebentar lagi (${m} menit)` : m < 24 * 60 ? `${Math.round(m / 60)} jam lagi · ${fJam(w)}` : fJam(w); }
 const sapa = () => { const h = new Date().getHours(); return h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam'; };
 
 L.beranda = async () => { const g = S.gen;
   const [ac, tg, jd, bk] = await Promise.all([ambilAcara(), ambilTugas(), ambilJadwal(), D.set('backup')]);
   const h = tgl(), now = new Date();
-  const jHari = jd.filter(j => j.waktu.slice(0, 10) === h);
+  const jHari = jd.filter(j => j.waktu.slice(0, 10) === h), bsk = tgl(new Date(Date.now() + 864e5)), jBesok = jd.filter(j => j.waktu.slice(0, 10) === bsk);
   const tLewat = tg.filter(t => !t.selesai && t.batas && t.batas < h), tHari = tg.filter(t => !t.selesai && t.batas === h);
   const tLain = tg.filter(t => !t.selesai && (!t.batas || t.batas > h)).sort((a, b) => (a.batas || '9').localeCompare(b.batas || '9')).slice(0, 3);
   const adaData = ac.length || tg.length || jd.length, hariBk = bk ? Math.floor((now - new Date(bk)) / 864e5) : null;
   const butuhBk = adaData && (hariBk === null || hariBk >= 7);
   const baris = (warna, ikon, judul, sub, merah, ke_, id) => `<button class="item" data-ke="${ke_}" ${id ? `data-id="${id}"` : ''} style="border:0;background:none;width:100%;text-align:left;color:inherit"><span class="kotakikon" style="background:var(--${warna}-muda);color:var(--${warna === 'merah' ? 'merah' : warna === 'toska' ? 'toska' : 'ungu-tua'})">${ik(ikon)}</span><span class="isi"><span class="tebal" style="display:block">${esc(judul)}</span><span class="kecil ${merah ? 'lewat' : 'redup'}">${esc(sub)}</span></span></button>`;
-  const hariIni = [...jHari.map(j => baris('toska', 'jadwal', j.judul, `${fJam(j.waktu)}${j.siapa ? ' · ' + j.siapa : ''}`, false, 'jadwal')),
+  const hariIni = [...jHari.filter(j => new Date(j.waktu) > now).map(j => baris('toska', 'jadwal', j.judul, `${sisaWaktu(j.waktu)}${j.siapa ? ' · ' + j.siapa : ''}`, false, 'jadwal')),
     ...tLewat.map(t => baris('merah', 'tugas', t.judul, `Lewat ${Math.round((dariTgl(h) - dariTgl(t.batas)) / 864e5)} hari`, true, 'tugas')),
     ...tHari.map(t => baris('ungu', 'tugas', t.judul, 'Batas: hari ini', false, 'tugas')),
-    ...tLain.map(t => baris('ungu', 'tugas', t.judul, t.batas ? 'Batas: ' + fTgl(t.batas) : 'Tanpa batas waktu', false, 'tugas'))];
+    ...tLain.map(t => baris('ungu', 'tugas', t.judul, t.batas ? 'Batas: ' + fTgl(t.batas) : 'Tanpa batas waktu', false, 'tugas')),
+    ...jBesok.map(j => baris('ungu', 'jadwal', j.judul, `Besok · ${fJam(j.waktu)}${j.siapa ? ' · ' + j.siapa : ''}`, false, 'jadwal'))];
   if (g !== S.gen) return; $('#app').innerHTML = `<div class="tumpuk">
   <div class="baris antara" style="align-items:flex-start"><div><div class="redup kecil">${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} · ${sapa()}</div><h1>Halo, <span style="color:var(--pink)">${esc(CONFIG.NAMA)}</span></h1></div>
   <button class="ikonbtn" id="tema" aria-label="Ganti mode terang/gelap">${ik(document.documentElement.dataset.tema === 'gelap' ? 'matahari' : 'bulan')}</button></div>
@@ -262,13 +266,20 @@ async function bukaFoto(id, urutan, q = '') {
 }
 // tandai kata yang dicari di atas foto (kotak kuning) dan beri petunjuk
 function tandaiKata(q, kata, t) {
-  const kunci = q.toLowerCase().split(/\s+/).filter(x => x.length > 1), im = $('#fotoBesar'), pt = $('#petunjuk');
-  const cocok = kata.filter(([tx]) => kunci.some(k => tx.toLowerCase().includes(k)));
-  const diKet = t?.ket && kunci.some(k => t.ket.toLowerCase().includes(k));
+  const kunci = kunciDari(q), im = $('#fotoBesar'), pt = $('#petunjuk');
+  const cocok = kata.filter(([tx]) => { const w = tx.toLowerCase().replace(/^[^\p{L}\p{N}]+/u, ''); return kunci.some(k => w.startsWith(k)); });
+  const diKet = adaAwal(t?.ket, kunci);
   const pasang = () => {
     const W = im.naturalWidth, H = im.naturalHeight; if (!W) return;
-    cocok.forEach(([, x0, y0, x1, y1]) => { const d = document.createElement('span');
-      d.style.cssText = `position:absolute;left:${x0 / W * 100 - .6}%;top:${y0 / H * 100 - .8}%;width:${(x1 - x0) / W * 100 + 1.2}%;height:${(y1 - y0) / H * 100 + 1.6}%;border:3px solid #FFD43B;background:rgba(255,212,59,.35);border-radius:4px;box-shadow:0 0 0 3px rgba(0,0,0,.35);pointer-events:none`;
+    // stabilo: warnanya dipilih otomatis supaya tidak sama dengan warna di foto
+    const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }); cv.width = W; cv.height = H; cx.drawImage(im, 0, 0);
+    const STABILO = [[255, 230, 0], [255, 80, 170], [60, 230, 120], [60, 200, 255]];
+    cocok.forEach(([, x0, y0, x1, y1]) => {
+      let r = 0, g = 0, bb = 0, n = 0; try { const px = cx.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data; for (let k = 0; k < px.length; k += 16) { r += px[k]; g += px[k + 1]; bb += px[k + 2]; n++; } } catch {}
+      r /= n || 1; g /= n || 1; bb /= n || 1; const terang = (r * .3 + g * .59 + bb * .11) > 128;
+      const warna = STABILO.map(c => [c, Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - bb)]).sort((p, q) => q[1] - p[1])[0][0];
+      const d = document.createElement('span');
+      d.style.cssText = `position:absolute;left:${x0 / W * 100 - .4}%;top:${y0 / H * 100 - .3}%;width:${(x1 - x0) / W * 100 + .8}%;height:${(y1 - y0) / H * 100 + .6}%;background:rgba(${warna.join(',')},${terang ? .45 : .55});mix-blend-mode:${terang ? 'multiply' : 'normal'};border-radius:3px;pointer-events:none`;
       $('#bingkai').append(d); });
     if (cocok.length && pt && !$('#zoomK')) { pt.insertAdjacentHTML('beforeend', ' <button class="btn" id="zoomK" style="min-height:44px;margin-top:8px;width:100%">Perbesar bagian yang ditandai</button>');
       let besar = false; $('#zoomK').onclick = () => { besar = !besar; const [, x0, y0, x1, y1] = cocok[0], z = 2.5, bx = $('#bingkai'), w = bx.offsetWidth, h = bx.offsetHeight;
@@ -277,12 +288,12 @@ function tandaiKata(q, kata, t) {
   };
   if (im.complete) pasang(); else im.onload = pasang;
   if (!pt) return;
-  pt.innerHTML = cocok.length ? `Kata “<b>${esc(q)}</b>” ditandai <b>kotak kuning</b> di foto (${cocok.length} tempat).` + (diKet ? ' Juga ada di catatan foto di bawah.' : '')
-    : diKet ? `Kata “<b>${esc(q)}</b>” ada di <b>catatan foto</b> di bawah.` : t?.ocr && kunci.some(k => t.ocr.toLowerCase().includes(k)) ? `Kata “<b>${esc(q)}</b>” ada di teks foto ini. Buka “Lihat teks yang terbaca” di bawah.` : `Cari kata “<b>${esc(q)}</b>” di foto ini.`;
+  pt.innerHTML = cocok.length ? `Kata “<b>${esc(q)}</b>” diberi <b>stabilo</b> di foto (${cocok.length} tempat).` + (diKet ? ' Juga ada di catatan foto di bawah.' : '')
+    : diKet ? `Kata “<b>${esc(q)}</b>” ada di <b>catatan foto</b> di bawah.` : adaAwal(t?.ocr, kunci) ? `Kata “<b>${esc(q)}</b>” ada di teks foto ini. Buka “Lihat teks yang terbaca” di bawah.` : `Cari kata “<b>${esc(q)}</b>” di foto ini.`;
   if (diKet) $('#ketF').style.boxShadow = '0 0 0 4px #FFD43B';
-  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; const re = new RegExp(kunci.map(k => esc(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
-    const baris = t.ocr.split('\n').filter(l => kunci.some(k => l.toLowerCase().includes(k))).filter((l, i, a) => a.indexOf(l) === i).slice(0, 6);
-    $('div', d).innerHTML = `<div class="tebal" style="margin:4px 0">Bagian yang cocok:</div>${baris.map(l => `<div style="padding:6px 0;border-bottom:1px solid var(--garis)">${esc(l).replace(re, m => `<mark>${m}</mark>`)}</div>`).join('')}<details style="margin-top:8px"><summary class="kecil redup" style="min-height:44px;display:flex;align-items:center">Lihat semua teks</summary><div style="white-space:pre-wrap">${esc(t.ocr)}</div></details>`; } }
+  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; 
+    const baris = t.ocr.split('\n').filter(l => reAwal(kunci).test(l)).filter((l, i, a) => a.indexOf(l) === i).slice(0, 6);
+    $('div', d).innerHTML = `<div class="tebal" style="margin:4px 0">Bagian yang cocok:</div>${baris.map(l => `<div style="padding:6px 0;border-bottom:1px solid var(--garis)">${tandaiHtml(l, kunci)}</div>`).join('')}<details style="margin-top:8px"><summary class="kecil redup" style="min-height:44px;display:flex;align-items:center">Lihat semua teks</summary><div style="white-space:pre-wrap">${esc(t.ocr)}</div></details>`; } }
 }
 async function pindahFoto(f, keId) {
   const [a1, a2, t] = await Promise.all([D.ambil('acara', f.acara), D.ambil('acara', keId), D.ambil('teks', f.id)]);
@@ -408,14 +419,19 @@ $('#fab').onclick = () => {
 };
 
 /* --- cari --- */
-function potong(teks, q) { const i = teks.toLowerCase().indexOf(q); if (i < 0) return esc(teks.slice(0, 90)); const a = Math.max(0, i - 40), s = teks.slice(a, i + q.length + 60);
-  return (a ? '…' : '') + esc(s).replace(new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), m => `<mark>${m}</mark>`) + '…'; }
+// cocok di AWAL kata saja: "tuhan" ketemu di "Tuhan/Tuhanku", tidak di "kebutuhan"
+const kunciDari = q => q.toLowerCase().split(/\s+/).filter(x => x.length > 1);
+const reAwal = kunci => new RegExp('(^|[^\\p{L}\\p{N}])(' + kunci.map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'giu');
+const adaAwal = (s, kunci) => !!s && kunci.every(k => reAwal([k]).test(s));
+const tandaiHtml = (s, kunci) => esc(s).replace(reAwal(kunci.map(esc)), (m, a, b) => `${a}<mark>${b}</mark>`);
+function potong(teks, q) { const kunci = kunciDari(q), m = reAwal(kunci).exec(teks); if (!m) return esc(teks.slice(0, 90)); const i = m.index + m[1].length;
+  const a = Math.max(0, i - 40), s = teks.slice(a, i + 80); return (a ? '…' : '') + tandaiHtml(s, kunci) + '…'; }
 async function cariJalan(v, el) {
   const q = v.trim().toLowerCase();
   if (q.length < 2) { el.innerHTML = '<div class="redup kecil">Ketik minimal 2 huruf.</div>'; return; }
   el.innerHTML = `<div class="baris redup">${PUTAR} Mencari…</div>`;
   const [ac, teks, tg, jd] = await Promise.all([ambilAcara(), D.semua('teks'), ambilTugas(), ambilJadwal()]);
-  const am = Object.fromEntries(ac.map(a => [a.id, a])), cocok = s => (s || '').toLowerCase().includes(q);
+  const am = Object.fromEntries(ac.map(a => [a.id, a])), kunciQ = kunciDari(q), cocok = s => adaAwal(s, kunciQ);
   const rFoto = teks.filter(t => am[t.acara] && (cocok(t.ocr) || cocok(t.ket))).slice(0, 30);
   const rAc = ac.filter(a => cocok(a.judul) || cocok(a.umum)).slice(0, 30);
   const rTg = tg.filter(t => cocok(t.judul)).slice(0, 20), rJd = jd.filter(j => cocok(j.judul) || cocok(j.siapa) || cocok(j.catatan)).slice(0, 20);
@@ -452,8 +468,7 @@ L.tugas = async () => { const g = S.gen;
 };
 async function opsiData(toko, id) {
   const x = await D.ambil(toko, id); const jd = toko === 'jadwal';
-  lembar(`<h2>${esc(x.judul)}</h2><button class="opsi" id="oU">${ik('pensil')}<span class="tebal">Ubah</span></button>${jd ? `<button class="opsi" id="oK">${ik('lonceng')}<span class="tebal">Tambah ke Kalender HP</span></button>` : ''}<button class="opsi merah" id="oH">${ik('sampah')}<span class="tebal">Hapus</span></button>`);
-  $('#oK') && ($('#oK').onclick = () => { tutupLapis(); keKalender(x); });
+  lembar(`<h2>${esc(x.judul)}</h2><button class="opsi" id="oU">${ik('pensil')}<span class="tebal">Ubah</span></button><button class="opsi merah" id="oH">${ik('sampah')}<span class="tebal">Hapus</span></button>`);
   $('#oH').onclick = async () => { if (!await tanya('Hapus?', 'Masuk Tempat Sampah selama 30 hari.', 'Ya, hapus', true)) return;
     await aksi(null, 'Menghapus…', 'Masuk Tempat Sampah', async () => { x.dihapus = Date.now(); await D.simpan(toko, x); }); hapusCache(toko); gambarNav(); L[toko](); };
   $('#oU').onclick = () => {
@@ -474,9 +489,8 @@ L.jadwal = async () => { const g = S.gen;
   const minggu = Array.from({ length: 7 }, (_, k) => { const d = new Date(awal); d.setDate(awal.getDate() + k); return d; });
   const ada = new Set(jd.map(j => j.waktu.slice(0, 10)));
   const hariIni = jd.filter(j => j.waktu.slice(0, 10) === h), datang = jd.filter(j => j.waktu.slice(0, 10) > h).slice(0, 30), lalu = jd.filter(j => j.waktu.slice(0, 10) < h).reverse().slice(0, 10);
-  const kartuJ = (j, tombol) => `<div class="kartu tumpuk" style="gap:10px"><div class="baris" style="align-items:flex-start"><div style="width:68px;flex:none;text-align:center;padding:6px 0;border-radius:12px;background:var(--toska-muda);color:var(--toska)"><div class="kecil tebal">${j.waktu.slice(0, 10) === h ? 'Hari ini' : esc(fTgl(j.waktu).split(', ')[1])}</div><div class="tebal">${fJam(j.waktu)}</div></div>
-    <div class="isi"><div class="tebal">${esc(j.judul)}</div>${j.siapa ? `<div class="kecil">Dengan <b>${esc(j.siapa)}</b></div>` : ''}${j.catatan ? `<div class="kecil redup" style="white-space:pre-wrap">${esc(j.catatan)}</div>` : ''}</div><button class="titik" data-opt="${j.id}" aria-label="Pilihan jadwal">${TITIK}</button></div>
-    ${tombol ? `<button class="btn garis lebar" style="border-color:var(--toska);color:var(--toska);min-height:48px" data-kal="${j.id}">${ik('lonceng')}Tambah ke Kalender HP (bunyi pengingat)</button>` : ''}</div>`;
+  const lewatJam = j => new Date(j.waktu) <= new Date(), kartuJ = (j, tombol) => `<div class="kartu tumpuk" style="gap:10px;${j.waktu.slice(0, 10) === h && lewatJam(j) ? 'opacity:.55' : ''}"><div class="baris" style="align-items:flex-start"><div style="width:68px;flex:none;text-align:center;padding:6px 0;border-radius:12px;background:var(--toska-muda);color:var(--toska)"><div class="kecil tebal">${j.waktu.slice(0, 10) === h ? 'Hari ini' : esc(fTgl(j.waktu).split(', ')[1])}</div><div class="tebal">${fJam(j.waktu)}</div></div>
+    <div class="isi"><div class="tebal">${esc(j.judul)}</div>${j.waktu.slice(0, 10) === h ? `<div class="kecil tebal" style="color:var(${lewatJam(j) ? '--redup' : '--toska'})">${sisaWaktu(j.waktu)}</div>` : ''}${j.siapa ? `<div class="kecil">Dengan <b>${esc(j.siapa)}</b></div>` : ''}${j.catatan ? `<div class="kecil redup" style="white-space:pre-wrap">${esc(j.catatan)}</div>` : ''}</div><button class="titik" data-opt="${j.id}" aria-label="Pilihan jadwal">${TITIK}</button></div></div>`;
   if (g !== S.gen) return; $('#app').innerHTML = `<div class="tumpuk"><div class="baris antara"><h1>Jadwal</h1><span class="redup kecil">${BULAN[now.getMonth()]} ${now.getFullYear()}</span></div>
   <div class="hari">${minggu.map(d => `<div class="${tgl(d) === h ? 'ini' : ''}">${HARI[d.getDay()].slice(0, 3)}<b>${d.getDate()}</b>${ada.has(tgl(d)) ? '<div class="titikhari"></div>' : ''}</div>`).join('')}</div>
   <div class="kartu tumpuk" style="gap:10px;border:2px dashed var(--ungu-garis)"><div class="tebal" style="color:var(--ungu-tua)">Jadwal baru</div>
@@ -488,34 +502,9 @@ L.jadwal = async () => { const g = S.gen;
   rapikanKetik($('#app'));
   $('#jSim').onclick = async e => { const j = $('#jJ').value.trim(), w = $('#jW').value; if (!j) { $('#jJ').focus(); return kartu('Judul belum diisi.', 'gagal'); } if (!w) return kartu('Tanggal & jam belum diisi.', 'gagal');
     const x = { id: uid(), judul: j, siapa: $('#jS').value.trim(), waktu: w, catatan: $('#jC').value, dibuat: new Date().toISOString() };
-    await aksi(e.currentTarget, 'Menyimpan jadwal…', 'Jadwal tersimpan', () => D.simpan('jadwal', x)); hapusCache('jadwal'); await L.jadwal();
-    if (await tanya('Pasang bunyi pengingat?', 'Jadwal ini bisa dimasukkan ke Kalender HP supaya ada bunyi pengingat 30 menit sebelumnya.', 'Ya, tambah ke Kalender')) keKalender(x); };
+    await aksi(e.currentTarget, 'Menyimpan jadwal…', 'Jadwal tersimpan', () => D.simpan('jadwal', x)); hapusCache('jadwal'); gambarNav(); await L.jadwal(); };
   $$('[data-opt]').forEach(b => b.onclick = () => opsiData('jadwal', b.dataset.opt));
-  $$('[data-kal]').forEach(b => b.onclick = () => keKalender(jd.find(x => x.id === b.dataset.kal), b));
 };
-function keKalender(j, btn) {
-  const mulai = new Date(j.waktu), akhir = new Date(mulai.getTime() + 36e5);
-  if (/Android/i.test(navigator.userAgent) && !btn?.dataset.ics) {
-    // Browser Android tidak boleh membuka aplikasi kalender bawaan secara langsung, jadi beri 2 pilihan
-    const p2 = n => String(n).padStart(2, '0'), f = d => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(d.getHours())}${p2(d.getMinutes())}00`;
-    const qs = 'action=TEMPLATE&text=' + encodeURIComponent(j.judul + (j.siapa ? ' - ' + j.siapa : '')) + '&dates=' + f(mulai) + '/' + f(akhir) + '&details=' + encodeURIComponent(j.catatan || '') + '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta');
-    const web = 'https://calendar.google.com/calendar/render?' + qs, url = `intent://calendar.google.com/calendar/render?${qs}#Intent;scheme=https;package=com.google.android.calendar;S.browser_fallback_url=${encodeURIComponent(web)};end`;
-    lembar(`<h2>Simpan ke kalender</h2><div class="redup kecil">Pilih kalender yang dipakai di HP ini. Setelah terbuka, tekan <b>Simpan</b> di sana.</div>
-      <a class="opsi" href="${esc(url)}" id="kGoogle" style="text-decoration:none;color:inherit">${ik('jadwal')}<span><span class="tebal" style="display:block">Google Kalender</span><span class="kecil redup">Ada di hampir semua HP Android</span></span></a>
-      <button class="opsi" id="kLain">${ik('unduh')}<span><span class="tebal" style="display:block">Kalender lain (Samsung, dll.)</span><span class="kecil redup">Unduh file jadwal, lalu buka file itu</span></span></button>`);
-    $('#kGoogle').onclick = () => setTimeout(tutupLapis, 300);
-    $('#kLain').onclick = () => { tutupLapis(); keKalender(j, { dataset: { ics: 1 } }); };
-    return;
-  }
-  const z = d => d.toISOString().replace(/[-:]/g, '').slice(0, 15) + 'Z', tx = s => String(s || '').replace(/[\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
-  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Catatanku//ID', 'BEGIN:VEVENT', `UID:${j.id}@catatanku`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(mulai)}`, `DTEND:${z(akhir)}`,
-    `SUMMARY:${tx(j.judul + (j.siapa ? ' - ' + j.siapa : ''))}`, `DESCRIPTION:${tx(j.catatan)}`, 'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', `DESCRIPTION:${tx(j.judul)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
-  const file = new File([ics], 'jadwal.ics', { type: 'text/calendar' });
-  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: j.judul }).catch(() => {}); return; }
-  unduh(file);
-  lembar(`<h2>File jadwal sudah diunduh</h2><div class="redup">Cara membukanya:</div><div class="kartu tumpuk" style="gap:6px"><div>1. Tarik layar dari atas, lalu ketuk notifikasi <b>jadwal.ics</b>.</div><div>2. Kalau notifikasinya tidak ada: buka aplikasi <b>File</b> / <b>File Saya</b> → folder <b>Download</b> → ketuk <b>jadwal.ics</b>.</div><div>3. Pilih aplikasi kalender, lalu tekan <b>Simpan</b>.</div></div><button class="btn lebar" data-tutup>Mengerti</button>`);
-  $$('#lapis [data-tutup]').forEach(b => b.onclick = tutupLapis);
-}
 function unduh(blob, nama = blob.name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 
 /* --- pengaturan --- */
@@ -692,4 +681,6 @@ async function bersihkanSampah() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(console.error);
   setTimeout(() => jalankanOcr(), 1500);
   window.addEventListener('online', () => jalankanOcr());
+  setInterval(() => { if (document.hidden) return; gambarNav(); const a = document.activeElement;
+    if ($('#lapis').innerHTML || a?.matches?.('input,textarea') || $('#qB')?.value) return; if (S.layar === 'beranda') L.beranda(); else if (S.layar === 'jadwal') L.jadwal(); }, 60000);
 })();
