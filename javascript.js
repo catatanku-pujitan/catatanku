@@ -227,25 +227,26 @@ function opsiAcara(a) {
 }
 
 /* --- foto besar + catatan per foto --- */
-async function bukaFoto(id, urutan) {
+async function bukaFoto(id, urutan, q = '') {
   const [f, b, t] = await Promise.all([D.ambil('foto', id), D.ambil('baca', id), D.ambil('teks', id)]);
   if (!f) return; const i = urutan.indexOf(id);
   const url = b?.blob ? urlDari(b.blob) : (f.mini ? urlDari(f.mini) : '');
   $('#lapis').innerHTML = `<div class="penuh" role="dialog" aria-modal="true" aria-label="Foto">
   <div class="baris antara"><span class="tebal">Foto ${i + 1} dari ${urutan.length}</span><span class="baris"><button class="titik" style="color:#fff" aria-label="Pilihan foto" id="opF">${TITIK}</button><button class="ikonbtn" style="background:rgba(255,255,255,.12);border:0;color:#fff" aria-label="Tutup" id="tF">${ik('tutup')}</button></span></div>
-  <img src="${url}" alt="Foto slide" style="margin-top:12px">
+  ${q ? `<div id="petunjuk" class="info" style="margin-top:12px;background:#FFE08A;color:#2A1E3B"></div>` : ''}
+  <div style="overflow:hidden;border-radius:12px;margin-top:12px"><div id="bingkai" style="position:relative;transition:transform .35s;transform-origin:0 0"><img src="${url}" alt="Foto slide" id="fotoBesar" style="margin:0"></div></div>
   <div class="kecil" style="color:#CFC6E0;text-align:center;margin-top:8px">Cubit dengan dua jari untuk memperbesar</div>
   <div class="baris" style="justify-content:center;margin-top:8px">${i > 0 ? `<button class="btn polos" id="fSeb" style="background:transparent;color:#fff;border-color:#4A3E5A">${ik('kembali')}Sebelumnya</button>` : ''}${i < urutan.length - 1 ? `<button class="btn polos" id="fBer" style="background:transparent;color:#fff;border-color:#4A3E5A">Berikutnya${ik('kembali', 'style="transform:scaleX(-1)"')}</button>` : ''}</div>
   <div class="panel"><label class="f" for="ketF">Catatan untuk foto ini</label><textarea class="f" id="ketF" rows="3" maxlength="${CONFIG.MAKS_FOTO_KET}" placeholder="Tulis catatanmu di sini…">${esc(t?.ket)}</textarea><div class="hitung" hidden></div><div class="kecil redup" id="stKet" style="min-height:1.2em"></div>
   <button class="btn lebar" id="sKet" style="margin-top:10px">Simpan catatan</button>
   ${t?.status === 'ok' && t.ocr ? `<details style="margin-top:12px"><summary class="kecil tebal" style="color:var(--ungu-tua);min-height:44px;display:flex;align-items:center">Lihat teks yang terbaca dari foto</summary><div class="kecil" style="white-space:pre-wrap">${esc(t.ocr)}</div></details>` : ''}</div></div>`;
-  rapikanKetik($('#lapis'));
+  rapikanKetik($('#lapis')); if (q) tandaiKata(q, b?.kata || [], t);
   let tunda, simpanKe = Promise.resolve();
   const simpanKet = () => { const v = $('#ketF')?.value; return simpanKe = simpanKe.then(() => v === undefined ? null : D.ubah('teks', id, x => { x.ket = v; }, { id, acara: f.acara, ocr: '', status: 'antre' })); };
   $('#ketF').addEventListener('input', () => { $('#stKet').textContent = 'Menyimpan…'; clearTimeout(tunda); tunda = setTimeout(() => simpanKet().then(() => { const e = $('#stKet'); if (e) e.textContent = 'Tersimpan otomatis'; }).catch(() => { const e = $('#stKet'); if (e) e.textContent = 'Gagal menyimpan. Tekan Simpan catatan.'; }), 600); });
   const tutup = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); tutupLapis(); L.acara(); };
   $('#tF').onclick = tutup;
-  $('#fSeb') && ($('#fSeb').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i - 1], urutan); }); $('#fBer') && ($('#fBer').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i + 1], urutan); });
+  $('#fSeb') && ($('#fSeb').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i - 1], urutan, q); }); $('#fBer') && ($('#fBer').onclick = async () => { clearTimeout(tunda); await simpanKet().catch(() => {}); bukaFoto(urutan[i + 1], urutan, q); });
   $('#sKet').onclick = async e => { clearTimeout(tunda); await aksi(e.currentTarget, 'Menyimpan catatan…', 'Catatan tersimpan', simpanKet); tutupLapis(); L.acara(); };
   $('#opF').onclick = async () => {
     const ac = (await ambilAcara()).filter(x => x.id !== f.acara);
@@ -257,6 +258,28 @@ async function bukaFoto(id, urutan) {
     $('#oHf').onclick = async () => { if (!await tanya('Hapus foto ini?', 'Foto masuk Tempat Sampah selama 30 hari.', 'Ya, hapus', true)) return;
       await aksi(null, 'Menghapus foto…', 'Foto masuk Tempat Sampah', async () => { f.dihapus = Date.now(); const a = await D.ambil('acara', f.acara); a.jmlFoto = Math.max(0, (a.jmlFoto || 1) - 1); if (a.sampul === f.id) a.sampul = ''; await D.tulis([['foto', f], ['acara', a]]); hapusCache('acara'); }); tutupLapis(); L.acara(); };
   };
+}
+// tandai kata yang dicari di atas foto (kotak kuning) dan beri petunjuk
+function tandaiKata(q, kata, t) {
+  const kunci = q.toLowerCase().split(/\s+/).filter(x => x.length > 1), im = $('#fotoBesar'), pt = $('#petunjuk');
+  const cocok = kata.filter(([tx]) => kunci.some(k => tx.toLowerCase().includes(k)));
+  const diKet = t?.ket && kunci.some(k => t.ket.toLowerCase().includes(k));
+  const pasang = () => {
+    const W = im.naturalWidth, H = im.naturalHeight; if (!W) return;
+    cocok.forEach(([, x0, y0, x1, y1]) => { const d = document.createElement('span');
+      d.style.cssText = `position:absolute;left:${x0 / W * 100 - .6}%;top:${y0 / H * 100 - .8}%;width:${(x1 - x0) / W * 100 + 1.2}%;height:${(y1 - y0) / H * 100 + 1.6}%;border:3px solid #FFD43B;background:rgba(255,212,59,.35);border-radius:4px;box-shadow:0 0 0 3px rgba(0,0,0,.35);pointer-events:none`;
+      $('#bingkai').append(d); });
+    if (cocok.length && pt && !$('#zoomK')) { pt.insertAdjacentHTML('beforeend', ' <button class="btn" id="zoomK" style="min-height:44px;margin-top:8px;width:100%">Perbesar bagian yang ditandai</button>');
+      let besar = false; $('#zoomK').onclick = () => { besar = !besar; const [, x0, y0, x1, y1] = cocok[0], z = 2.5, bx = $('#bingkai'), w = bx.offsetWidth, h = bx.offsetHeight;
+        const cx = (x0 + x1) / 2 / W * w, cy = (y0 + y1) / 2 / H * h, tx = Math.min(0, Math.max(w - w * z, w / 2 - cx * z)), ty = Math.min(0, Math.max(h - h * z, h / 2 - cy * z));
+        bx.style.transform = besar ? `translate(${tx}px,${ty}px) scale(${z})` : ''; $('#zoomK').textContent = besar ? 'Kembali ke ukuran biasa' : 'Perbesar bagian yang ditandai'; }; }
+  };
+  if (im.complete) pasang(); else im.onload = pasang;
+  if (!pt) return;
+  pt.innerHTML = cocok.length ? `Kata “<b>${esc(q)}</b>” ditandai <b>kotak kuning</b> di foto (${cocok.length} tempat).` + (diKet ? ' Juga ada di catatan foto di bawah.' : '')
+    : diKet ? `Kata “<b>${esc(q)}</b>” ada di <b>catatan foto</b> di bawah.` : t?.ocr && kunci.some(k => t.ocr.toLowerCase().includes(k)) ? `Kata “<b>${esc(q)}</b>” ada di teks foto ini. Buka “Lihat teks yang terbaca” di bawah.` : `Cari kata “<b>${esc(q)}</b>” di foto ini.`;
+  if (diKet) $('#ketF').style.boxShadow = '0 0 0 4px #FFD43B';
+  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; const k = $('div', d); k.innerHTML = potong(t.ocr, kunci[0]).replace(/^…|…$/g, '') + '<br><br>' + esc(t.ocr); } }
 }
 async function pindahFoto(f, keId) {
   const [a1, a2, t] = await Promise.all([D.ambil('acara', f.acara), D.ambil('acara', keId), D.ambil('teks', f.id)]);
@@ -307,7 +330,8 @@ async function bacaSatu(w, id) {
   const [b, f, x] = await Promise.all([D.ambil('baca', id), D.ambil('foto', id), D.ambil('teks', id)]);
   if (!x || x.status !== 'antre') return;
   let ocr = '', status = 'gagal';
-  if (b && f && !f.dihapus) { try { const r = await w.recognize(b.blob); ocr = (r.data.text || '').replace(/\s+\n/g, '\n').trim(); status = 'ok'; } catch (e) { console.error(e); } }
+  if (b && f && !f.dihapus) { try { const r = await w.recognize(b.blob); ocr = (r.data.text || '').replace(/\s+\n/g, '\n').trim(); status = 'ok';
+      const kata = (r.data.words || []).filter(k => k.text.trim()).map(k => [k.text, k.bbox.x0, k.bbox.y0, k.bbox.x1, k.bbox.y1]); await D.ubah('baca', id, v => { v.kata = kata; }); } catch (e) { console.error(e); } }
   const y = await D.ubah('teks', id, v => { v.ocr = ocr; v.status = status; }); if (!y) return;
   if (S.layar === 'acara' && S.param.id === y.acara) tandaiThumb(id, status);
 }
@@ -366,7 +390,7 @@ L.baru = async () => { const g = S.gen;
     await aksi(e.currentTarget, 'Menyimpan…', 'Catatan tersimpan', () => D.simpan('acara', a)); hapusCache('acara');
     history.replaceState({ layar: 'catatan', param: {} }, ''); keAcara(a.id);
   };
-  setTimeout(() => $('#jdl').focus(), 300);
+  setTimeout(() => $('#jdl')?.focus(), 300);
 };
 
 /* --- tombol + --- */
@@ -400,7 +424,7 @@ async function cariJalan(v, el) {
   ${rTg.length ? `<div class="label">Tugas</div>${rTg.map(t => `<button class="acara" data-ke="tugas"><span class="tebal">${potong(t.judul, q)}</span><span class="kecil redup">${t.selesai ? 'Selesai' : 'Belum selesai'}</span></button>`).join('')}` : ''}
   ${rJd.length ? `<div class="label">Jadwal</div>${rJd.map(j => `<button class="acara" data-ke="jadwal"><span class="tebal">${potong(j.judul, q)}</span><span class="kecil redup">${fTgl(j.waktu)} ${fJam(j.waktu)}${j.siapa ? ' · ' + esc(j.siapa) : ''}</span></button>`).join('')}` : ''}`;
   isiMini(el);
-  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { await ke('acara', { id: b.dataset.ac }); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id)); });
+  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { await ke('acara', { id: b.dataset.ac }); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), q); });
 }
 
 /* --- tugas --- */
@@ -569,7 +593,7 @@ async function backup(btn) {
     for (const s of ['acara', 'teks', 'tugas', 'jadwal']) data[s] = await D.semua(s);
     const foto = await D.semua('foto'); data.foto = foto.map(({ mini, ...m }) => { bagian.push(mini); const r = { ...m, o: off, n: mini.size, t: mini.type }; off += mini.size; return r; });
     data.baca = [];
-    for (const f of foto) { const b = await D.ambil('baca', f.id); if (b) { bagian.push(b.blob); data.baca.push({ id: b.id, o: off, n: b.blob.size, t: b.blob.type }); off += b.blob.size; } }
+    for (const f of foto) { const b = await D.ambil('baca', f.id); if (b) { bagian.push(b.blob); data.baca.push({ id: b.id, kata: b.kata, o: off, n: b.blob.size, t: b.blob.type }); off += b.blob.size; } }
     const kepala = new TextEncoder().encode(JSON.stringify({ versi: 1, dibuat: new Date().toISOString(), data }));
     const file = new File([MAGIC, String(kepala.length).padStart(12, '0'), kepala, ...bagian], `Catatanku-backup-${tgl()}.catatanku`, { type: 'application/octet-stream' });
     let terkirim = false;
@@ -601,7 +625,7 @@ async function pulihkan(file, matikanPin) {
   try {
     for (const s of ['acara', 'teks', 'tugas', 'jadwal']) await tulisKe(s, data[s] || []);
     for (let i = 0; i < data.foto.length; i += 50) await tulisKe('foto', data.foto.slice(i, i + 50).map(({ o, n, t, ...m }) => ({ ...m, mini: potongB({ o, n, t }) })));
-    for (let i = 0; i < data.baca.length; i += 20) await tulisKe('baca', data.baca.slice(i, i + 20).map(x => ({ id: x.id, blob: potongB(x) })));
+    for (let i = 0; i < data.baca.length; i += 20) await tulisKe('baca', data.baca.slice(i, i + 20).map(x => ({ id: x.id, blob: potongB(x), ...(x.kata ? { kata: x.kata } : {}) })));
     const lama = await new Promise(ok => { const t = db.transaction('set'), st = t.objectStore('set'), r = {}; st.openCursor().onsuccess = e => { const c = e.target.result; if (c) { r[c.key] = c.value; c.continue(); } else ok(r); }; });
     if (matikanPin) delete lama.pin; delete lama.salahPin; delete lama.kunciSampai;
     await new Promise((ok, no) => { const t = baru.transaction('set', 'readwrite'); Object.entries(lama).forEach(([k, v]) => t.objectStore('set').put(v, k)); t.objectStore('set').put(new Date().toISOString(), 'backup'); t.oncomplete = ok; t.onerror = () => no(t.error); });
