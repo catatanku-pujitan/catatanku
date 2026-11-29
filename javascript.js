@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.6', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.7', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -273,11 +273,17 @@ function tandaiKata(q, kata, t) {
     const W = im.naturalWidth, H = im.naturalHeight; if (!W) return;
     // stabilo: warnanya dipilih otomatis supaya tidak sama dengan warna di foto
     const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true }); cv.width = W; cv.height = H; cx.drawImage(im, 0, 0);
-    const STABILO = [[255, 230, 0], [255, 80, 170], [60, 230, 120], [60, 200, 255]];
+    // stabilo [warna, rentang hue]; warna yang mirip dengan latar di sekitar kata tidak dipakai
+    const STABILO = [[[255, 230, 0], 52], [[60, 230, 120], 140], [[255, 80, 170], 330], [[60, 200, 255], 200]];
+    const hsl = (r, g, b) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; if (!d) return [0, 0, l];
+      const sat = d / (1 - Math.abs(2 * l - 1)); let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [(h * 60 + 360) % 360, sat, l]; };
     cocok.forEach(([, x0, y0, x1, y1]) => {
-      let r = 0, g = 0, bb = 0, n = 0; try { const px = cx.getImageData(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)).data; for (let k = 0; k < px.length; k += 16) { r += px[k]; g += px[k + 1]; bb += px[k + 2]; n++; } } catch {}
-      r /= n || 1; g /= n || 1; bb /= n || 1; const terang = (r * .3 + g * .59 + bb * .11) > 128;
-      const warna = STABILO.map(c => [c, Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - bb)]).sort((p, q) => q[1] - p[1])[0][0];
+      // warna latar = warna paling banyak di sekitar kata (bukan warna huruf)
+      const pad = Math.round((y1 - y0) * .6), X = Math.max(0, x0 - pad), Y = Math.max(0, y0 - pad), w2 = Math.min(W - X, x1 - x0 + pad * 2), h2 = Math.min(H - Y, y1 - y0 + pad * 2);
+      let r = 245, g = 245, bb = 245; try { const px = cx.getImageData(X, Y, Math.max(1, w2), Math.max(1, h2)).data, hit = {}; let top = 0;
+        for (let k = 0; k < px.length; k += 8) { const key = (px[k] >> 4) + ',' + (px[k + 1] >> 4) + ',' + (px[k + 2] >> 4), c = hit[key] = (hit[key] || 0) + 1; if (c > top) { top = c; [r, g, bb] = [px[k], px[k + 1], px[k + 2]]; } } } catch {}
+      const [hl, sl, ll] = hsl(r, g, bb), terang = ll > .5, jarak = (x, y) => { const d = Math.abs(x - y) % 360; return Math.min(d, 360 - d); };
+      const warna = (STABILO.find(([, hu]) => !(sl > .08 && jarak(hl, hu) < 45)) || STABILO[1])[0];
       const d = document.createElement('span');
       d.style.cssText = `position:absolute;left:${x0 / W * 100 - .4}%;top:${y0 / H * 100 - .3}%;width:${(x1 - x0) / W * 100 + .8}%;height:${(y1 - y0) / H * 100 + .6}%;background:rgba(${warna.join(',')},${terang ? .45 : .55});mix-blend-mode:${terang ? 'multiply' : 'normal'};border-radius:3px;pointer-events:none`;
       $('#bingkai').append(d); });
