@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; worker-src 'self' blob: https://cdn.jsdelivr.net; connect-src 'self' https://cdn.jsdelivr.net blob: data:; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Catatanku</title>
+<meta name="theme-color" content="#FBF6F3">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Catatanku">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./img/ikon-32.png">
+<link rel="apple-touch-icon" href="./img/ikon-180.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="./stylesheet.css">
+</head>
+<body>
+<main id="app" aria-live="polite"></main>
+<nav id="nav" aria-label="Menu utama"></nav>
+<button id="fab" aria-label="Tambah baru" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div id="lapis"></div>
+<div id="kartu" role="status" hidden></div>
+<input type="file" id="fKamera" accept="image/*" capture="environment" hidden>
+<input type="file" id="fGaleri" accept="image/*" multiple hidden>
+<input type="file" id="fPulih" accept=".catatanku,application/octet-stream" hidden>
+<script src="./javascript.js"></script>
+</body>
+</html>
