@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.3', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.4', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -234,12 +234,13 @@ async function bukaFoto(id, urutan, q = '') {
   $('#lapis').innerHTML = `<div class="penuh" role="dialog" aria-modal="true" aria-label="Foto">
   <div class="baris antara"><span class="tebal">Foto ${i + 1} dari ${urutan.length}</span><span class="baris"><button class="titik" style="color:#fff" aria-label="Pilihan foto" id="opF">${TITIK}</button><button class="ikonbtn" style="background:rgba(255,255,255,.12);border:0;color:#fff" aria-label="Tutup" id="tF">${ik('tutup')}</button></span></div>
   ${q ? `<div id="petunjuk" class="info" style="margin-top:12px;background:#FFE08A;color:#2A1E3B"></div>` : ''}
-  <div style="overflow:hidden;border-radius:12px;margin-top:12px"><div id="bingkai" style="position:relative;transition:transform .35s;transform-origin:0 0"><img src="${url}" alt="Foto slide" id="fotoBesar" style="margin:0"></div></div>
+  <div style="overflow:hidden;border-radius:12px;margin-top:12px"><div id="bingkai" style="position:relative;transition:transform .35s;transform-origin:0 0"><img src="${url}" alt="Foto slide" id="fotoBesar" style="margin:0;min-height:200px"></div></div>
   <div class="kecil" style="color:#CFC6E0;text-align:center;margin-top:8px">Cubit dengan dua jari untuk memperbesar</div>
   <div class="baris" style="justify-content:center;margin-top:8px">${i > 0 ? `<button class="btn polos" id="fSeb" style="background:transparent;color:#fff;border-color:#4A3E5A">${ik('kembali')}Sebelumnya</button>` : ''}${i < urutan.length - 1 ? `<button class="btn polos" id="fBer" style="background:transparent;color:#fff;border-color:#4A3E5A">Berikutnya${ik('kembali', 'style="transform:scaleX(-1)"')}</button>` : ''}</div>
   <div class="panel"><label class="f" for="ketF">Catatan untuk foto ini</label><textarea class="f" id="ketF" rows="3" maxlength="${CONFIG.MAKS_FOTO_KET}" placeholder="Tulis catatanmu di sini…">${esc(t?.ket)}</textarea><div class="hitung" hidden></div><div class="kecil redup" id="stKet" style="min-height:1.2em"></div>
   <button class="btn lebar" id="sKet" style="margin-top:10px">Simpan catatan</button>
   ${t?.status === 'ok' && t.ocr ? `<details style="margin-top:12px"><summary class="kecil tebal" style="color:var(--ungu-tua);min-height:44px;display:flex;align-items:center">Lihat teks yang terbaca dari foto</summary><div class="kecil" style="white-space:pre-wrap">${esc(t.ocr)}</div></details>` : ''}</div></div>`;
+  const imB = $('#fotoBesar'); imB.onerror = () => { if (f.mini && !imB.dataset.cadangan) { imB.dataset.cadangan = 1; imB.src = urlDari(f.mini); } };
   rapikanKetik($('#lapis')); if (q) tandaiKata(q, b?.kata || [], t);
   let tunda, simpanKe = Promise.resolve();
   const simpanKet = () => { const v = $('#ketF')?.value; return simpanKe = simpanKe.then(() => v === undefined ? null : D.ubah('teks', id, x => { x.ket = v; }, { id, acara: f.acara, ocr: '', status: 'antre' })); };
@@ -279,7 +280,9 @@ function tandaiKata(q, kata, t) {
   pt.innerHTML = cocok.length ? `Kata “<b>${esc(q)}</b>” ditandai <b>kotak kuning</b> di foto (${cocok.length} tempat).` + (diKet ? ' Juga ada di catatan foto di bawah.' : '')
     : diKet ? `Kata “<b>${esc(q)}</b>” ada di <b>catatan foto</b> di bawah.` : t?.ocr && kunci.some(k => t.ocr.toLowerCase().includes(k)) ? `Kata “<b>${esc(q)}</b>” ada di teks foto ini. Buka “Lihat teks yang terbaca” di bawah.` : `Cari kata “<b>${esc(q)}</b>” di foto ini.`;
   if (diKet) $('#ketF').style.boxShadow = '0 0 0 4px #FFD43B';
-  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; const k = $('div', d); k.innerHTML = potong(t.ocr, kunci[0]).replace(/^…|…$/g, '') + '<br><br>' + esc(t.ocr); } }
+  if (t?.ocr && !cocok.length) { const d = $('.penuh details'); if (d) { d.open = true; const re = new RegExp(kunci.map(k => esc(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+    const baris = t.ocr.split('\n').filter(l => kunci.some(k => l.toLowerCase().includes(k))).filter((l, i, a) => a.indexOf(l) === i).slice(0, 6);
+    $('div', d).innerHTML = `<div class="tebal" style="margin:4px 0">Bagian yang cocok:</div>${baris.map(l => `<div style="padding:6px 0;border-bottom:1px solid var(--garis)">${esc(l).replace(re, m => `<mark>${m}</mark>`)}</div>`).join('')}<details style="margin-top:8px"><summary class="kecil redup" style="min-height:44px;display:flex;align-items:center">Lihat semua teks</summary><div style="white-space:pre-wrap">${esc(t.ocr)}</div></details>`; } }
 }
 async function pindahFoto(f, keId) {
   const [a1, a2, t] = await Promise.all([D.ambil('acara', f.acara), D.ambil('acara', keId), D.ambil('teks', f.id)]);
@@ -425,7 +428,7 @@ async function cariJalan(v, el) {
   ${rTg.length ? `<div class="label">Tugas</div>${rTg.map(t => `<button class="acara" data-ke="tugas"><span class="tebal">${potong(t.judul, q)}</span><span class="kecil redup">${t.selesai ? 'Selesai' : 'Belum selesai'}</span></button>`).join('')}` : ''}
   ${rJd.length ? `<div class="label">Jadwal</div>${rJd.map(j => `<button class="acara" data-ke="jadwal"><span class="tebal">${potong(j.judul, q)}</span><span class="kecil redup">${fTgl(j.waktu)} ${fJam(j.waktu)}${j.siapa ? ' · ' + esc(j.siapa) : ''}</span></button>`).join('')}` : ''}`;
   isiMini(el);
-  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { await ke('acara', { id: b.dataset.ac }); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), q); });
+  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { await ke('acara', { id: b.dataset.ac }); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), v.trim()); });
 }
 
 /* --- tugas --- */
@@ -495,9 +498,10 @@ function keKalender(j, btn) {
   if (/Android/i.test(navigator.userAgent) && !btn?.dataset.ics) {
     // Browser Android tidak boleh membuka aplikasi kalender bawaan secara langsung, jadi beri 2 pilihan
     const p2 = n => String(n).padStart(2, '0'), f = d => `${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}T${p2(d.getHours())}${p2(d.getMinutes())}00`;
-    const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(j.judul + (j.siapa ? ' - ' + j.siapa : '')) + '&dates=' + f(mulai) + '/' + f(akhir) + '&details=' + encodeURIComponent(j.catatan || '') + '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta');
+    const qs = 'action=TEMPLATE&text=' + encodeURIComponent(j.judul + (j.siapa ? ' - ' + j.siapa : '')) + '&dates=' + f(mulai) + '/' + f(akhir) + '&details=' + encodeURIComponent(j.catatan || '') + '&ctz=' + encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta');
+    const web = 'https://calendar.google.com/calendar/render?' + qs, url = `intent://calendar.google.com/calendar/render?${qs}#Intent;scheme=https;package=com.google.android.calendar;S.browser_fallback_url=${encodeURIComponent(web)};end`;
     lembar(`<h2>Simpan ke kalender</h2><div class="redup kecil">Pilih kalender yang dipakai di HP ini. Setelah terbuka, tekan <b>Simpan</b> di sana.</div>
-      <a class="opsi" href="${esc(url)}" target="_blank" rel="noopener" id="kGoogle" style="text-decoration:none;color:inherit">${ik('jadwal')}<span><span class="tebal" style="display:block">Google Kalender</span><span class="kecil redup">Ada di hampir semua HP Android</span></span></a>
+      <a class="opsi" href="${esc(url)}" id="kGoogle" style="text-decoration:none;color:inherit">${ik('jadwal')}<span><span class="tebal" style="display:block">Google Kalender</span><span class="kecil redup">Ada di hampir semua HP Android</span></span></a>
       <button class="opsi" id="kLain">${ik('unduh')}<span><span class="tebal" style="display:block">Kalender lain (Samsung, dll.)</span><span class="kecil redup">Unduh file jadwal, lalu buka file itu</span></span></button>`);
     $('#kGoogle').onclick = () => setTimeout(tutupLapis, 300);
     $('#kLain').onclick = () => { tutupLapis(); keKalender(j, { dataset: { ics: 1 } }); };
@@ -507,8 +511,10 @@ function keKalender(j, btn) {
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Catatanku//ID', 'BEGIN:VEVENT', `UID:${j.id}@catatanku`, `DTSTAMP:${z(new Date())}`, `DTSTART:${z(mulai)}`, `DTEND:${z(akhir)}`,
     `SUMMARY:${tx(j.judul + (j.siapa ? ' - ' + j.siapa : ''))}`, `DESCRIPTION:${tx(j.catatan)}`, 'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', `DESCRIPTION:${tx(j.judul)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const file = new File([ics], 'jadwal.ics', { type: 'text/calendar' });
-  if (navigator.canShare?.({ files: [file] })) navigator.share({ files: [file], title: j.judul }).catch(() => {}); else unduh(file);
-  kartu('Buka file jadwal untuk menyimpan ke kalender', 'ok');
+  if (navigator.canShare?.({ files: [file] })) { navigator.share({ files: [file], title: j.judul }).catch(() => {}); return; }
+  unduh(file);
+  lembar(`<h2>File jadwal sudah diunduh</h2><div class="redup">Cara membukanya:</div><div class="kartu tumpuk" style="gap:6px"><div>1. Tarik layar dari atas, lalu ketuk notifikasi <b>jadwal.ics</b>.</div><div>2. Kalau notifikasinya tidak ada: buka aplikasi <b>File</b> / <b>File Saya</b> → folder <b>Download</b> → ketuk <b>jadwal.ics</b>.</div><div>3. Pilih aplikasi kalender, lalu tekan <b>Simpan</b>.</div></div><button class="btn lebar" data-tutup>Mengerti</button>`);
+  $$('#lapis [data-tutup]').forEach(b => b.onclick = tutupLapis);
 }
 function unduh(blob, nama = blob.name) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); }
 
