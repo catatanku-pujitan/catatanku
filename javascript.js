@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.7', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.8', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -280,8 +280,10 @@ function tandaiKata(q, kata, t) {
     cocok.forEach(([, x0, y0, x1, y1]) => {
       // warna latar = warna paling banyak di sekitar kata (bukan warna huruf)
       const pad = Math.round((y1 - y0) * .6), X = Math.max(0, x0 - pad), Y = Math.max(0, y0 - pad), w2 = Math.min(W - X, x1 - x0 + pad * 2), h2 = Math.min(H - Y, y1 - y0 + pad * 2);
-      let r = 245, g = 245, bb = 245; try { const px = cx.getImageData(X, Y, Math.max(1, w2), Math.max(1, h2)).data, hit = {}; let top = 0;
-        for (let k = 0; k < px.length; k += 8) { const key = (px[k] >> 4) + ',' + (px[k + 1] >> 4) + ',' + (px[k + 2] >> 4), c = hit[key] = (hit[key] || 0) + 1; if (c > top) { top = c; [r, g, bb] = [px[k], px[k + 1], px[k + 2]]; } } } catch {}
+      // ambil piksel di CINCIN sekitar kata (tanpa hurufnya), lalu nilai tengahnya = warna latar
+      let r = 245, g = 245, bb = 245; try { const px = cx.getImageData(X, Y, Math.max(1, w2), Math.max(1, h2)).data, R = [], G = [], B = [];
+        for (let yy = 0; yy < h2; yy += 2) for (let xx = 0; xx < w2; xx += 2) { const ax = X + xx, ay = Y + yy; if (ax > x0 - 2 && ax < x1 + 2 && ay > y0 - 2 && ay < y1 + 2) continue; const k = (yy * w2 + xx) * 4; R.push(px[k]); G.push(px[k + 1]); B.push(px[k + 2]); }
+        const med = a => a.sort((p, q) => p - q)[a.length >> 1]; if (R.length) [r, g, bb] = [med(R), med(G), med(B)]; } catch {}
       const [hl, sl, ll] = hsl(r, g, bb), terang = ll > .5, jarak = (x, y) => { const d = Math.abs(x - y) % 360; return Math.min(d, 360 - d); };
       const warna = (STABILO.find(([, hu]) => !(sl > .08 && jarak(hl, hu) < 45)) || STABILO[1])[0];
       const d = document.createElement('span');
