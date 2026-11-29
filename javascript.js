@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.11', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.12', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
