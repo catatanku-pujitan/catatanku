@@ -1,6 +1,6 @@
 /* Catatanku v1 — semua data disimpan di perangkat (IndexedDB). Tanpa server. */
 'use strict';
-const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.9', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
+const CONFIG = { NAMA: 'Puji Tan', VERSI: '1.10', MAKS_FOTO_KET: 5000, MAKS_UMUM: 10000, MAKS_JUDUL: 120, PER_HAL: 20,
   TESS: 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js' };
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -165,14 +165,24 @@ L.beranda = async () => { const g = S.gen;
   if (g !== S.gen) return; $('#app').innerHTML = `<div class="tumpuk">
   <div class="baris antara" style="align-items:flex-start"><div><div class="redup kecil">${HARI[now.getDay()]}, ${now.getDate()} ${BULAN[now.getMonth()]} · ${sapa()}</div><h1>Halo, <span style="color:var(--pink)">${esc(CONFIG.NAMA)}</span></h1></div>
   <button class="ikonbtn" id="tema" aria-label="Ganti mode terang/gelap">${ik(document.documentElement.dataset.tema === 'gelap' ? 'matahari' : 'bulan')}</button></div>
-  <label class="cari">${ik('cari')}<input id="qB" type="search" placeholder="Cari catatan, foto slide, tugas…" aria-label="Cari" enterkeyhint="search" autocomplete="off"></label>
+  <label class="cari">${ik('cari')}<input id="qB" type="search" placeholder="Cari catatan, foto slide, tugas…" aria-label="Cari" enterkeyhint="search" autocomplete="off"><button class="xcari" id="xB" aria-label="Hapus kata, cari kata baru" hidden>${ik('tutup')}</button></label>
+  <div id="riwayat" class="riwayat" hidden></div>
   <div id="hasilB" class="tumpuk" hidden></div><div id="isiB" class="tumpuk">
   ${butuhBk ? `<div class="kartu baris" style="background:var(--pink-muda);border-color:#F7D3DF"><span class="isi kecil"><b>${hariBk === null ? 'Belum pernah backup.' : `Sudah ${hariBk} hari belum backup.`}</b><br>Simpan cadangan supaya catatan aman.</span><button class="btn" style="background:var(--pink);min-height:46px" id="bkCepat">Backup</button></div>` : ''}
   <div class="kartu"><div class="baris antara" style="margin-bottom:6px"><h2>Hari ini</h2><span class="kecil redup">${hariIni.length} hal</span></div>
   ${hariIni.length ? hariIni.join('') : '<div class="redup kecil" style="padding:6px 0">Tidak ada jadwal atau tugas. Hari yang tenang.</div>'}</div>
   <div class="baris antara"><h2>Catatan terbaru</h2>${ac.length ? '<button class="chip" data-ke="catatan" style="border:0;background:none;color:var(--ungu-tua);font-weight:700">Lihat semua</button>' : ''}</div>
   ${ac.length ? `<div class="grid2" id="terbaru">${ac.slice(0, 4).map(kartuAcara).join('')}</div>` : kosong('catatan', 'Belum ada catatan. Tekan tombol + untuk mulai.')}</div></div>`;
-  let tq; $('#qB').oninput = () => { clearTimeout(tq); tq = setTimeout(() => { const v = $('#qB').value.trim(), ada = v.length > 0; $('#isiB').hidden = ada; $('#hasilB').hidden = !ada; if (ada) cariJalan(v, $('#hasilB')); }, 300); };
+  let tq; const qB = $('#qB');
+  const tampilRiwayat = async () => { const r = (await D.set('riwayatCari')) || [], el = $('#riwayat'); if (!el) return;
+    el.hidden = !!qB.value || !r.length || document.activeElement !== qB;
+    el.innerHTML = r.length ? `<span class="kecil redup tebal">Terakhir:</span>${r.map(k => `<button class="chip" data-rw="${esc(k)}">${esc(k)}</button>`).join('')}` : '';
+    $$('[data-rw]', el).forEach(b => b.onmousedown = b.ontouchstart = e => { e.preventDefault(); qB.value = b.dataset.rw; qB.dispatchEvent(new Event('input')); simpanRiwayat(b.dataset.rw); }); };
+  qB.oninput = () => { $('#xB').hidden = !qB.value; tampilRiwayat(); clearTimeout(tq); tq = setTimeout(() => { const v = qB.value.trim(), ada = v.length > 0; $('#isiB').hidden = ada; $('#hasilB').hidden = !ada; if (ada) cariJalan(v, $('#hasilB')); }, 300); };
+  qB.onfocus = tampilRiwayat; qB.onblur = () => setTimeout(() => { const el = $('#riwayat'); if (el && document.activeElement !== qB) el.hidden = true; }, 150);
+  $('#xB').onmousedown = e => e.preventDefault();
+  qB.onchange = () => simpanRiwayat(qB.value);
+  $('#xB').onclick = e => { e.preventDefault(); qB.value = ''; qB.dispatchEvent(new Event('input')); qB.focus(); };
   $('#tema').onclick = () => gantiTema(); $('#bkCepat') && ($('#bkCepat').onclick = e => backup(e.currentTarget));
   isiMini($('#terbaru'));
 };
@@ -438,6 +448,8 @@ const adaAwal = (s, kunci) => !!s && kunci.every(k => reAwal([k]).test(s));
 const tandaiHtml = (s, kunci) => esc(s).replace(reAwal(kunci.map(esc)), (m, a, b) => `${a}<mark>${b}</mark>`);
 function potong(teks, q) { const kunci = kunciDari(q), m = reAwal(kunci).exec(teks); if (!m) return esc(teks.slice(0, 90)); const i = m.index + m[1].length;
   const a = Math.max(0, i - 40), s = teks.slice(a, i + 80); return (a ? '…' : '') + tandaiHtml(s, kunci) + '…'; }
+// riwayat cari: maksimal 5 kata terakhir, satu baris saja
+async function simpanRiwayat(v) { v = (v || '').trim(); if (v.length < 2) return; const r = ((await D.set('riwayatCari')) || []).filter(x => x.toLowerCase() !== v.toLowerCase()); r.unshift(v); await D.aturSet('riwayatCari', r.slice(0, 5)); }
 async function cariJalan(v, el) {
   const q = v.trim().toLowerCase();
   if (q.length < 2) { el.innerHTML = '<div class="redup kecil">Ketik minimal 2 huruf.</div>'; return; }
@@ -456,7 +468,7 @@ async function cariJalan(v, el) {
   ${rTg.length ? `<div class="label">Tugas</div>${rTg.map(t => `<button class="acara" data-ke="tugas"><span class="tebal">${potong(t.judul, q)}</span><span class="kecil redup">${t.selesai ? 'Selesai' : 'Belum selesai'}</span></button>`).join('')}` : ''}
   ${rJd.length ? `<div class="label">Jadwal</div>${rJd.map(j => `<button class="acara" data-ke="jadwal"><span class="tebal">${potong(j.judul, q)}</span><span class="kecil redup">${fTgl(j.waktu)} ${fJam(j.waktu)}${j.siapa ? ' · ' + esc(j.siapa) : ''}</span></button>`).join('')}` : ''}`;
   isiMini(el);
-  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), v.trim(), true); });
+  $$('[data-hfoto]', el).forEach(b => b.onclick = async () => { simpanRiwayat(v); const fs = (await D.indeks('foto', 'acara', b.dataset.ac)).filter(f => !f.dihapus).sort((x, y) => x.sesi.localeCompare(y.sesi) || x.urut - y.urut); bukaFoto(b.dataset.hfoto, fs.map(f => f.id), v.trim(), true); });
 }
 
 /* --- tugas --- */
